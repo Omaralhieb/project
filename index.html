@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>マークダウンエディタ</title>
+
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+<style>
+:root {
+  --bg: #f1f5f9;
+  --panel: #ffffff;
+  --border: #e2e8f0;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --text: #0f172a;
+  --muted: #64748b;
+}
+
+body.dark {
+  --bg: #0f172a;
+  --panel: #1e293b;
+  --border: #334155;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+
+body {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+}
+
+header {
+  height: 64px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+}
+
+header h1 { font-size: 18px; font-weight: 700; }
+
+.header-right { display: flex; gap: 10px; }
+
+button {
+  background: var(--primary);
+  color: white;
+  border: none;
+  padding: 8px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+button.secondary { background: #475569; }
+
+main { flex: 1; display: flex; overflow: hidden; }
+
+.pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+}
+
+.pane-header {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+}
+
+textarea {
+  flex: 1;
+  border: none;
+  resize: none;
+  padding: 16px;
+  background: transparent;
+  color: var(--text);
+}
+
+.preview {
+  flex: 1;
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+.resizer {
+  width: 5px;
+  background: var(--border);
+  cursor: col-resize;
+}
+
+.toolbar { display: flex; gap: 6px; }
+.toolbar button { padding: 4px 8px; font-size: 12px; }
+
+.wordcount { font-size: 12px; color: var(--muted); }
+
+.preview pre { background: #020617; color: #e2e8f0; padding: 12px; border-radius: 6px; }
+.preview code { background: #334155; padding: 2px 6px; border-radius: 4px; }
+
+.toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: #020617;
+  color: white;
+  padding: 10px 16px;
+  border-radius: 8px;
+  opacity: 0;
+  transform: translateY(20px);
+  transition: .3s;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>マークダウンエディタ</h1>
+  <div class="header-right">
+    <button id="themeBtn" class="secondary">🌙</button>
+    <button id="exportBtn" class="secondary">HTML出力</button>
+    <button id="saveBtn">保存</button>
+  </div>
+</header>
+
+<main>
+
+<div class="pane" id="leftPane">
+  <div class="pane-header">
+    <div class="toolbar">
+      <button data-wrap="**">B</button>
+      <button data-wrap="*">I</button>
+      <button data-wrap="`">Code</button>
+      <button id="h1Btn">H1</button>
+    </div>
+    <div class="wordcount" id="wordcount">0 words</div>
+  </div>
+  <textarea id="editor"></textarea>
+</div>
+
+<div class="resizer" id="resizer"></div>
+
+<div class="pane">
+  <div class="pane-header">Preview</div>
+  <div class="preview" id="preview"></div>
+</div>
+
+</main>
+
+<div class="toast" id="toast">保存しました</div>
+
+<script>
+const editor = document.getElementById('editor');
+const preview = document.getElementById('preview');
+const saveBtn = document.getElementById('saveBtn');
+const themeBtn = document.getElementById('themeBtn');
+const exportBtn = document.getElementById('exportBtn');
+const wordcount = document.getElementById('wordcount');
+const toast = document.getElementById('toast');
+const resizer = document.getElementById('resizer');
+const leftPane = document.getElementById('leftPane');
+
+const STORAGE_KEY = 'markdown-editor-content';
+
+function render(){
+  preview.innerHTML = marked.parse(editor.value);
+  updateWordCount();
+}
+
+function updateWordCount(){
+  const words = editor.value.trim().split(/\s+/).filter(Boolean).length;
+  wordcount.textContent = words + ' words';
+}
+
+editor.addEventListener('input', ()=>{
+  render();
+  localStorage.setItem(STORAGE_KEY, editor.value); // auto save
+});
+
+saveBtn.onclick = ()=>{
+  localStorage.setItem(STORAGE_KEY, editor.value);
+  showToast();
+};
+
+function showToast(){
+  toast.classList.add('show');
+  setTimeout(()=>toast.classList.remove('show'),1500);
+}
+
+function loadSaved(){
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if(saved){ editor.value = saved; render(); }
+}
+
+loadSaved();
+
+// dark mode
+themeBtn.onclick = ()=> document.body.classList.toggle('dark');
+
+// export html
+exportBtn.onclick = ()=>{
+  const blob = new Blob([preview.innerHTML], {type:'text/html'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'markdown.html';
+  a.click();
+};
+
+// toolbar
+function wrapText(wrapper){
+  const start = editor.selectionStart;
+  const end = editor.selectionEnd;
+  const text = editor.value;
+  const selected = text.slice(start,end);
+  editor.value = text.slice(0,start) + wrapper + selected + wrapper + text.slice(end);
+  render();
+}
+
+document.querySelectorAll('[data-wrap]').forEach(btn=>{
+  btn.onclick = ()=> wrapText(btn.dataset.wrap);
+});
+
+document.getElementById('h1Btn').onclick = ()=>{
+  const start = editor.selectionStart;
+  editor.value = editor.value.slice(0,start) + '# ' + editor.value.slice(start);
+  render();
+};
+
+// resizer
+let isResizing = false;
+resizer.addEventListener('mousedown', ()=> isResizing=true);
+document.addEventListener('mouseup', ()=> isResizing=false);
+document.addEventListener('mousemove', e=>{
+  if(!isResizing) return;
+  const percent = (e.clientX / window.innerWidth)*100;
+  leftPane.style.flex = '0 0 '+percent+'%';
+});
+</script>
+
+</body>
+</html>
